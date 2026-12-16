@@ -30,6 +30,18 @@ jobs:
           - profile_service
           - shop_service
           - transactions_service
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     name: Verify ${{ matrix.service }}
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +53,10 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: ${{ matrix.service }}/pom.xml
+      - name: Initialize test databases
+        run: docker exec -i "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U postgres < docker/postgres-init.sql
       - name: Run Maven verify
+        env:
+          DB_PASSWORD: ci-postgres
         working-directory: ${{ matrix.service }}
         run: mvn --batch-mode --no-transfer-progress verify
