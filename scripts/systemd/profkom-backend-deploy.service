@@ -1,0 +1,8 @@
+[Unit]
+Description=Deploy a verified Profkom backend revision
+
+[Service]
+Type=oneshot
+Environment=PROFKOM_HEALTH_URL=http://127.0.0.1:8090/api/v1/events
+ExecStart=/bin/bash %h/.local/lib/profkom/deploy-backend.sh
+TimeoutStartSec=45min

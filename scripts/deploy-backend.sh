@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Install outside the deploy checkout and invoke as a forced SSH command.
-if [[ ! ${SSH_ORIGINAL_COMMAND:-} =~ ^deploy-backend\ ([0-9a-f]{40})$ ]]; then
-  echo 'Expected deploy-backend followed by a full Git SHA.' >&2
-  exit 2
-fi
-target=${BASH_REMATCH[1]}
+# Install outside the deploy checkout and run from the deployment timer.
 : "${PROFKOM_HEALTH_URL:?Set the verified local backend health URL}"
 : "${PROFKOM_CHECKOUT:=$HOME/profkom}"
 
@@ -20,11 +15,21 @@ flock -w 30 9
 [[ -z $(git status --porcelain --untracked-files=no) ]]
 previous=$(git rev-parse HEAD)
 git fetch --no-tags https://github.com/antony3363/profkom.git refs/heads/main
-[[ $(git rev-parse FETCH_HEAD) == "$target" ]] || {
-  echo 'Skipping superseded deployment.'
-  exit 0
-}
+target=$(git rev-parse FETCH_HEAD)
 [[ "$target" != "$previous" ]] || exit 0
+
+api='https://api.github.com/repos/antony3363/profkom/actions/workflows/backend-ci.yml/runs'
+runs=$(curl --fail --silent --show-error --max-time 15 --get \
+  --data-urlencode 'branch=main' --data-urlencode 'event=push' \
+  --data-urlencode "head_sha=$target" --data-urlencode 'per_page=20' "$api")
+if ! jq -e --arg sha "$target" '.workflow_runs | any(
+  .head_sha == $sha and .head_branch == "main" and .event == "push" and
+  .status == "completed" and .conclusion == "success" and
+  .head_repository.full_name == "antony3363/profkom"
+)' <<<"$runs" >/dev/null; then
+  echo "Waiting for successful Backend CI on $target."
+  exit 0
+fi
 git merge-base --is-ancestor "$previous" "$target"
 
 healthy() {
@@ -51,6 +56,18 @@ rollback() {
   fi
 }
 
+if git diff --quiet "$previous" "$target" --     auth_service check_in_service eureka_server events_service     gateway_service profile_service shop_service transactions_service; then
+  git merge --ff-only "$target"
+  exit 0
+fi
+
+failure_marker="$HOME/.profkom-backend-deploy-failed"
+if [[ -f "$failure_marker" && $(<"$failure_marker") == "$target" ]]; then
+  echo "Deployment of $target already failed. Review the log before retrying." >&2
+  exit 1
+fi
+
+printf '%s\n' "$target" > "$failure_marker"
 git merge --ff-only "$target"
 if ! docker compose build "${services[@]}"; then
   rollback
@@ -60,6 +77,7 @@ rolled_out=true
 if docker compose up -d --no-deps --wait --wait-timeout 90 "${services[@]}"; then
   for ((attempt = 0; attempt < 18; attempt++)); do
     if healthy; then
+      rm -f -- "$failure_marker"
       printf 'Deployed %s\n' "$target"
       exit 0
     fi
