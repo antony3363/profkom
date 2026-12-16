@@ -56,11 +56,6 @@ rollback() {
   fi
 }
 
-if git diff --quiet "$previous" "$target" --     auth_service check_in_service eureka_server events_service     gateway_service profile_service shop_service transactions_service; then
-  git merge --ff-only "$target"
-  exit 0
-fi
-
 failure_marker="$HOME/.profkom-backend-deploy-failed"
 if [[ -f "$failure_marker" && $(<"$failure_marker") == "$target" ]]; then
   echo "Deployment of $target already failed. Review the log before retrying." >&2
