@@ -148,6 +148,10 @@ public class EventController {
         return ResponseEntity.ok(response);
     }
 
+
+    /**
+     * Подтверждение заявки
+     */
     @PostMapping("/{eventId}/accept")
     public ResponseEntity<EventResponseDTO> acceptEvent(
             @PathVariable UUID eventId,
@@ -159,6 +163,8 @@ public class EventController {
         return ResponseEntity.ok(response);
     }
 
+
+    /** Отложить мероприятие */
     @PostMapping("/{eventId}/defer")
     public ResponseEntity<EventResponseDTO> deferEvent(
             @PathVariable UUID eventId,
@@ -169,6 +175,8 @@ public class EventController {
         return ResponseEntity.ok(response);
     }
 
+
+    /** Отклонить мероприятие */
     @PostMapping("/{eventId}/reject")
     public ResponseEntity<EventResponseDTO> rejectEvent(
             @PathVariable UUID eventId,
